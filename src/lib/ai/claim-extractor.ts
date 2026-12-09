@@ -74,7 +74,7 @@ export class AnthropicClaimExtractor implements ClaimExtractor {
 
 /** Returns an extractor when an API key is configured; otherwise null (sources are saved with metadata only). */
 export function getClaimExtractor(): ClaimExtractor | null {
-  const key = process.env.ANTHROPIC_API_KEY;
+  const key = process.env.ANTHROPIC_API_KEY?.trim();
   if (!key) return null;
-  return new AnthropicClaimExtractor(key, process.env.ANTHROPIC_MODEL || undefined);
+  return new AnthropicClaimExtractor(key, process.env.ANTHROPIC_MODEL?.trim() || undefined);
 }
