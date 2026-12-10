@@ -30,6 +30,7 @@ run("addSource (integration)", () => {
 
   it("saves metadata and only the claims whose quotes exist on the page", async () => {
     const extractor = {
+      name: "anthropic" as const,
       extract: async () => [
         { claim: "Version 4.2 shipped March 3, 2025.", quote: "Version 4.2 shipped on March 3, 2025." },
         { claim: "It also halves memory use.", quote: "Memory usage is cut in half across all scenes" },
@@ -52,7 +53,7 @@ run("addSource (integration)", () => {
   it("saves metadata only when no extractor is configured", async () => {
     const { source, notes } = await mod.addSource({ topicId, url: "https://example.com/other" }, { fetchPage, extractor: null });
     expect(source.extractedClaims).toEqual([]);
-    expect(notes.join(" ")).toMatch(/ANTHROPIC_API_KEY/);
+    expect(notes.join(" ")).toMatch(/switched off/);
   });
 
   it("does not fetch when saving the link only", async () => {

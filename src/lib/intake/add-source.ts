@@ -60,7 +60,7 @@ export async function addSource(
     if (parsed.truncated) notes.push("The page was long, so only the first part was read for claims.");
 
     if (!extractor) {
-      notes.push("Claim extraction isn't set up (no ANTHROPIC_API_KEY), so only the link and details were saved. Add claims by hand.");
+      notes.push("Claim extraction is switched off, so only the link and details were saved. Add claims by hand.");
     } else {
       const candidates = await extractor.extract({
         url: page.finalUrl,
@@ -70,7 +70,9 @@ export async function addSource(
       });
       const { claims, dropped } = verifyClaims(candidates, parsed.text);
       values.extractedClaims = claims as ExtractedClaim[];
-      notes.push(`Extracted ${claims.length} claim${claims.length === 1 ? "" : "s"} with exact quotes from the page.`);
+      if (extractor.name === "rules")
+        notes.push("These claims were picked by simple rules (numbers, dates, versions), not by AI. Review them and remove any that don't matter.");
+      notes.push(`Found ${claims.length} claim${claims.length === 1 ? "" : "s"} with exact quotes from the page.`);
       if (dropped > 0)
         notes.push(`${dropped} proposed claim${dropped === 1 ? " was" : "s were"} discarded because the quote couldn't be found in the page.`);
       if (claims.length === 0) notes.push("No usable claims were found. You can add them by hand.");

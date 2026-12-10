@@ -1,5 +1,6 @@
-// Quick end-to-end check of the Anthropic integration: npm run check:ai
-// Runs the real extractor on a tiny built-in text (a few hundred tokens, a fraction of a cent).
+// Quick end-to-end check of claim extraction: npm run check:ai
+// Uses whichever provider your .env selects (Anthropic, a free OpenAI-compatible one, or the built-in rules).
+// AI providers get a tiny built-in text (a few hundred tokens). The rules extractor needs no network.
 import { getClaimExtractor } from "../src/lib/ai/claim-extractor";
 import { describeAiError } from "../src/lib/ai/errors";
 import { verifyClaims } from "../src/lib/extract/claims";
@@ -11,11 +12,9 @@ const SAMPLE =
 
 async function main() {
   const extractor = getClaimExtractor();
-  if (!extractor) {
-    console.error("FAILED: ANTHROPIC_API_KEY is missing or empty in .env.");
-    process.exit(1);
-  }
-  console.log(`Model: ${process.env.ANTHROPIC_MODEL?.trim() || "(default)"}`);
+  const model = process.env.AI_MODEL?.trim() || process.env.ANTHROPIC_MODEL?.trim() || "(default)";
+  console.log(`Provider: ${extractor.name}${extractor.name === "rules" ? "" : `, model: ${model}`}`);
+
   const candidates = await extractor.extract({
     url: "https://example.com/release-notes",
     title: "Renderer 4.2 release notes",
@@ -23,13 +22,13 @@ async function main() {
     topicTitle: "Renderer performance",
   });
   const { claims, dropped } = verifyClaims(candidates, SAMPLE);
-  console.log(`The model proposed ${candidates.length} claim(s): ${claims.length} verified against the text, ${dropped} discarded.`);
-  for (const c of claims) console.log(` - ${c.claim}\n   quote: "${c.quote}"`);
+  console.log(`Proposed ${candidates.length} claim(s): ${claims.length} verified against the text, ${dropped} discarded.`);
+  for (const c of claims) console.log(` - ${c.claim}${c.quote && c.quote !== c.claim ? `\n   quote: "${c.quote}"` : ""}`);
   if (claims.length === 0) {
-    console.error("The API call worked, but no verified claims came back. Run the check again; if it repeats, tell Claude.");
+    console.error("No verified claims came back. For an AI provider, run the check again; if it repeats, try a more capable model.");
     process.exit(2);
   }
-  console.log("OK: the Anthropic integration is working.");
+  console.log(`OK: claim extraction is working (${extractor.name}).`);
 }
 
 main().catch((err) => {

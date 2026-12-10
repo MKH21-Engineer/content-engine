@@ -70,7 +70,7 @@ export default async function TopicPage({ params, searchParams }: Props) {
                   {s.extractedClaims.map((c, i) => (
                     <li key={i}>
                       <p>{c.claim}</p>
-                      {c.quote && <blockquote>{c.quote}</blockquote>}
+                      {c.quote && c.quote !== c.claim && <blockquote>{c.quote}</blockquote>}
                       <form action={removeClaimAction}>
                         <input type="hidden" name="sourceId" value={s.id} />
                         <input type="hidden" name="topicId" value={topic.id} />
