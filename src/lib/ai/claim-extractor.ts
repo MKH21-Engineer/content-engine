@@ -97,6 +97,8 @@ export function getClaimExtractor(env: Env = process.env): ClaimExtractor {
       maxInputChars: Number(get("AI_MAX_INPUT_CHARS")) || 20_000,
       timeoutMs: Number(get("AI_TIMEOUT_MS")) || 90_000,
       jsonMode: get("AI_JSON_MODE")?.toLowerCase() !== "false",
+      reasoningEffort: get("AI_REASONING_EFFORT"),
+      fallbackModels: (get("AI_FALLBACK_MODELS") ?? "").split(",").map((m) => m.trim()).filter(Boolean),
     });
   }
   return new RulesClaimExtractor();

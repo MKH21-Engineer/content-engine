@@ -6,6 +6,8 @@ import { parsePage } from "../extract/page";
 import { verifyClaims } from "../extract/claims";
 import { assertPublicHttpUrl } from "../extract/url-guard";
 import { getClaimExtractor, type ClaimExtractor } from "../ai/claim-extractor";
+import { isTemporaryAiFailure } from "../ai/errors";
+import { RulesClaimExtractor } from "../ai/rules-extractor";
 
 export class DuplicateSourceError extends Error {}
 export class TopicNotFoundError extends Error {}
@@ -13,6 +15,8 @@ export class TopicNotFoundError extends Error {}
 export interface AddSourceDeps {
   fetchPage: (url: string) => Promise<FetchedPage>;
   extractor: ClaimExtractor | null;
+  /** When the AI is busy or unreachable, fall back to the free rules extractor instead of failing. Default: on. */
+  fallbackToRules: boolean;
 }
 
 export interface AddSourceResult {
@@ -30,7 +34,11 @@ export async function addSource(
   input: { topicId: string; url: string; fetch?: boolean },
   deps: Partial<AddSourceDeps> = {},
 ): Promise<AddSourceResult> {
-  const { fetchPage = safeFetchHtml, extractor = getClaimExtractor() } = deps;
+  const {
+    fetchPage = safeFetchHtml,
+    extractor = getClaimExtractor(),
+    fallbackToRules = process.env.AI_FALLBACK_TO_RULES?.trim().toLowerCase() !== "false",
+  } = deps;
   const shouldFetch = input.fetch ?? true;
 
   const [topic] = await db.select().from(topics).where(eq(topics.id, input.topicId)).limit(1);
@@ -62,16 +70,22 @@ export async function addSource(
     if (!extractor) {
       notes.push("Claim extraction is switched off, so only the link and details were saved. Add claims by hand.");
     } else {
-      const candidates = await extractor.extract({
-        url: page.finalUrl,
-        title: parsed.title,
-        pageText: parsed.text,
-        topicTitle: topic.title,
-      });
+      const request = { url: page.finalUrl, title: parsed.title, pageText: parsed.text, topicTitle: topic.title };
+      let candidates;
+      let usedRules = extractor.name === "rules";
+      try {
+        candidates = await extractor.extract(request);
+      } catch (err) {
+        if (!fallbackToRules || usedRules || !isTemporaryAiFailure(err)) throw err;
+        console.warn("[ai] AI extraction unavailable, falling back to rules:", err instanceof Error ? err.message : err);
+        candidates = await new RulesClaimExtractor().extract(request);
+        usedRules = true;
+        notes.push("The AI provider was busy or unreachable, so these claims were picked by simple rules instead.");
+      }
       const { claims, dropped } = verifyClaims(candidates, parsed.text);
       values.extractedClaims = claims as ExtractedClaim[];
-      if (extractor.name === "rules")
-        notes.push("These claims were picked by simple rules (numbers, dates, versions), not by AI. Review them and remove any that don't matter.");
+      if (usedRules)
+        notes.push("Claims picked by simple rules (numbers, dates, versions) aren't AI-checked. Review them and remove any that don't matter.");
       notes.push(`Found ${claims.length} claim${claims.length === 1 ? "" : "s"} with exact quotes from the page.`);
       if (dropped > 0)
         notes.push(`${dropped} proposed claim${dropped === 1 ? " was" : "s were"} discarded because the quote couldn't be found in the page.`);

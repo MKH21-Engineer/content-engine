@@ -64,6 +64,37 @@ run("addSource (integration)", () => {
     expect(source.fetchedAt).toBeNull();
   });
 
+  const factsHtml = `<html><head><title>Facts</title></head><body><article><p>${"Version 4.2 shipped on March 3, 2025 with a rewritten renderer. ".repeat(8)}The new renderer is up to 3x faster than the old one on typical scenes.</p></article></body></html>`;
+  const busyExtractor = (status: number) => ({
+    name: "openai-compatible" as const,
+    extract: async () => {
+      const { AiProviderError } = await import("../ai/errors");
+      throw new AiProviderError(status, "high demand");
+    },
+  });
+
+  it("falls back to rules-picked claims when the AI is busy, and says so", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { source, notes } = await mod.addSource(
+      { topicId, url: "https://example.com/busy" },
+      { fetchPage: async (url) => ({ finalUrl: url, html: factsHtml }), extractor: busyExtractor(503) },
+    );
+    expect(source.extractedClaims.length).toBeGreaterThan(0);
+    expect(notes.join(" ")).toMatch(/busy or unreachable/);
+    expect(notes.join(" ")).toMatch(/simple rules/);
+  });
+
+  it("still fails loudly for problems the editor must fix, and when fallback is off", async () => {
+    const page = { fetchPage: async (url: string) => ({ finalUrl: url, html: factsHtml }) };
+    await expect(mod.addSource({ topicId, url: "https://example.com/badkey" }, { ...page, extractor: busyExtractor(401) })).rejects.toThrow();
+    await expect(
+      mod.addSource({ topicId, url: "https://example.com/nofallback" }, { ...page, extractor: busyExtractor(503), fallbackToRules: false }),
+    ).rejects.toThrow();
+    const { eq } = await import("drizzle-orm");
+    const saved = await dbMod.db.select().from(schema.sources).where(eq(schema.sources.topicId, topicId));
+    expect(saved.some((s) => s.url.endsWith("/badkey") || s.url.endsWith("/nofallback"))).toBe(false); // nothing half-saved
+  });
+
   it("blocks private URLs before any fetch and rejects unknown topics", async () => {
     const spy = vi.fn(fetchPage);
     await expect(mod.addSource({ topicId, url: "http://169.254.169.254/latest" }, { fetchPage: spy, extractor: null })).rejects.toThrow();

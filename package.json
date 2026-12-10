@@ -11,7 +11,8 @@
     "db:migrate": "tsx --env-file=.env src/lib/db/migrate.ts",
     "worker": "tsx --env-file=.env src/worker/index.ts",
     "test": "vitest run",
-    "check:ai": "tsx --env-file=.env scripts/check-ai.ts"
+    "check:ai": "tsx --env-file=.env scripts/check-ai.ts",
+    "check:page": "tsx --env-file=.env scripts/check-page.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.1.0",
