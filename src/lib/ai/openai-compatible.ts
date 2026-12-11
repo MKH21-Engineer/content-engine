@@ -22,12 +22,12 @@ export interface OpenAiCompatibleConfig {
 
 const MAX_ATTEMPTS = 3;
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+const MAX_RETRY_AFTER_MS = 15_000;
 
 /** Failures worth trying another model for: busy, rate-limited, unreachable or slow. */
 function isTemporary(err: AiProviderError): boolean {
   return err.status === 0 || RETRYABLE_STATUS.has(err.status);
 }
-const MAX_RETRY_AFTER_MS = 15_000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -45,22 +45,22 @@ export function parseJsonObject(content: string): unknown {
 }
 
 /**
- * Works with any provider that speaks the OpenAI chat-completions format: Google Gemini (free tier),
+ * Low-level client for any provider that speaks the OpenAI chat-completions format: Google Gemini (free tier),
  * Groq, OpenRouter, a local Ollama or LM Studio server, and others.
- * Temporary failures (rate limit, 5xx, dropped connection) are retried twice with a short backoff.
+ * Temporary failures (rate limit, 5xx, dropped connection) are retried twice with a short backoff, then the
+ * next fallback model is tried. Returns the parsed JSON object and the model that actually answered.
  */
-export class OpenAiCompatibleClaimExtractor implements ClaimExtractor {
-  readonly name = "openai-compatible" as const;
+export class OpenAiCompatibleClient {
   constructor(private cfg: OpenAiCompatibleConfig) {}
 
-  async extract(input: ExtractInput): Promise<Candidate[]> {
+  async chatJson(system: string, user: string, opts: { maxTokens?: number } = {}): Promise<{ json: unknown; model: string }> {
     const { model, fallbackModels = [] } = this.cfg;
     const models = [model, ...fallbackModels.filter((m) => m && m !== model)];
     for (let i = 0; i < models.length; i++) {
       try {
-        const claims = await this.callModel(models[i], input);
+        const json = await this.callModel(models[i], system, user, opts.maxTokens ?? 4096);
         if (i > 0) console.warn(`[ai] ${model} was unavailable; used fallback model ${models[i]}.`);
-        return claims;
+        return { json, model: models[i] };
       } catch (err) {
         const hasNext = i < models.length - 1;
         if (hasNext && err instanceof AiProviderError && isTemporary(err)) continue;
@@ -70,17 +70,17 @@ export class OpenAiCompatibleClaimExtractor implements ClaimExtractor {
     throw new AiOutputError(); // unreachable: models always has at least one entry
   }
 
-  private async callModel(model: string, input: ExtractInput): Promise<Candidate[]> {
-    const { baseUrl, apiKey, maxInputChars, timeoutMs, jsonMode, reasoningEffort, retryDelayMs = 1500 } = this.cfg;
+  private async callModel(model: string, system: string, user: string, maxTokens: number): Promise<unknown> {
+    const { baseUrl, apiKey, timeoutMs, jsonMode, reasoningEffort, retryDelayMs = 1500 } = this.cfg;
     const body = JSON.stringify({
       model,
       temperature: 0,
-      max_tokens: 4096,
+      max_tokens: maxTokens,
       ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
       ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
       messages: [
-        { role: "system", content: CLAIM_SYSTEM_PROMPT + JSON_ONLY_INSTRUCTION },
-        { role: "user", content: buildUserContent({ ...input, pageText: input.pageText.slice(0, maxInputChars) }) },
+        { role: "system", content: system },
+        { role: "user", content: user },
       ],
     });
     const endpoint = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
@@ -114,11 +114,28 @@ export class OpenAiCompatibleClaimExtractor implements ClaimExtractor {
     }
   }
 
-  private async parse(res: Response): Promise<Candidate[]> {
+  private async parse(res: Response): Promise<unknown> {
     const data = (await res.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[] } | null;
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== "string") throw new AiOutputError();
-    const parsed = claimsResultSchema.safeParse(parseJsonObject(content));
+    return parseJsonObject(content);
+  }
+}
+
+/** Claim extraction on top of the shared client. */
+export class OpenAiCompatibleClaimExtractor implements ClaimExtractor {
+  readonly name = "openai-compatible" as const;
+  private client: OpenAiCompatibleClient;
+  constructor(private cfg: OpenAiCompatibleConfig) {
+    this.client = new OpenAiCompatibleClient(cfg);
+  }
+
+  async extract(input: ExtractInput): Promise<Candidate[]> {
+    const { json } = await this.client.chatJson(
+      CLAIM_SYSTEM_PROMPT + JSON_ONLY_INSTRUCTION,
+      buildUserContent({ ...input, pageText: input.pageText.slice(0, this.cfg.maxInputChars) }),
+    );
+    const parsed = claimsResultSchema.safeParse(json);
     if (!parsed.success) throw new AiOutputError();
     return parsed.data.claims;
   }

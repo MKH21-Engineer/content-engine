@@ -2,13 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { sources, topics } from "@/lib/db/schema";
+import { articles, sources, topics } from "@/lib/db/schema";
 import { idSchema } from "@/lib/validation";
 import { PILLAR_LABELS, SOURCE_TYPE_LABELS, TOPIC_STATUS_LABELS, VERIFICATION_LABELS } from "@/lib/labels";
 import {
   addClaimAction, deleteSourceAction, removeClaimAction, updateSourceAction, updateTopicStatusAction,
 } from "../../actions";
 import { AddSourceForm } from "../../AddSourceForm";
+import { createArticleAction } from "../../article-actions";
+import { claimsFromSources, isUsableClaim } from "@/lib/articles/claim-keys";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,8 @@ export default async function TopicPage({ params, searchParams }: Props) {
   const [topic] = await db.select().from(topics).where(eq(topics.id, id.data)).limit(1);
   if (!topic) notFound();
   const list = await db.select().from(sources).where(eq(sources.topicId, topic.id)).orderBy(desc(sources.addedAt));
+  const topicArticles = await db.select().from(articles).where(eq(articles.topicId, topic.id)).orderBy(desc(articles.updatedAt));
+  const usableClaims = claimsFromSources(list).filter(isUsableClaim).length;
   const { error } = await searchParams;
 
   return (
@@ -46,6 +50,26 @@ export default async function TopicPage({ params, searchParams }: Props) {
           {topic.rationale && (<><dt>Why this topic</dt><dd>{topic.rationale}</dd></>)}
         </dl>
       )}
+
+      <h2>Articles</h2>
+      {topicArticles.length > 0 && (
+        <ul className="list">
+          {topicArticles.map((a) => (
+            <li key={a.id}>
+              <Link href={`/admin/articles/${a.id}`} className="item-title">{a.title}</Link>
+              <span className="meta">{a.blocks.length > 0 ? "Draft written" : a.outline ? "Outline ready" : "Not started"}</span>
+              <span className="chip">{a.status.replace("_", " ")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form action={createArticleAction} className="row actions">
+        <input type="hidden" name="topicId" value={topic.id} />
+        <button type="submit" disabled={usableClaims === 0}>Start an article</button>
+        <span className="muted small">
+          {usableClaims === 0 ? "Add a source with claims first." : `${usableClaims} usable claim${usableClaims === 1 ? "" : "s"} available.`}
+        </span>
+      </form>
 
       <h2>Sources</h2>
       {error === "cited" && <p role="alert" className="msg error">That source is cited by an article, so it can’t be deleted.</p>}

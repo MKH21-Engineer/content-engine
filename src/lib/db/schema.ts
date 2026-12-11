@@ -2,6 +2,31 @@ import {
   pgTable, pgEnum, uuid, text, timestamp, boolean, integer, jsonb, date, real, primaryKey, uniqueIndex,
 } from "drizzle-orm/pg-core";
 
+/** Outline of an article: proposed by the AI, edited by the human. `claimKeys` point at saved source claims. */
+export interface OutlineSection {
+  heading: string;
+  purpose: string;
+  claimKeys: string[];
+  /** A question prompting the human author to add first-hand experience (never invented by the AI). */
+  experiencePrompt?: string;
+}
+export interface OutlineData {
+  title: string;
+  angle: string;
+  sections: OutlineSection[];
+}
+
+/** One paragraph-level unit of a draft. Facts must cite claim keys; voice is framing; experience is a prompt for the human. */
+export interface DraftBlockData {
+  kind: "fact" | "voice" | "experience";
+  text: string;
+  cites: string[];
+}
+export interface DraftSectionData {
+  heading: string;
+  blocks: DraftBlockData[];
+}
+
 /** A claim a source makes. `quote` is a short excerpt copied from the page (verified server-side when extracted). */
 export interface ExtractedClaim {
   claim: string;
@@ -70,6 +95,8 @@ export const articles = pgTable("articles", {
   slug: text("slug").notNull().unique(),
   summary: text("summary"),
   body: text("body").notNull().default(""),
+  outline: jsonb("outline").$type<OutlineData>(),
+  blocks: jsonb("blocks").$type<DraftSectionData[]>().notNull().default([]),
   status: articleStatusEnum("status").notNull().default("draft"),
   author: text("author"),
   seoTitle: text("seo_title"),

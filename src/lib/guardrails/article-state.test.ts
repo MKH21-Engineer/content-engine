@@ -29,6 +29,23 @@ describe("canApprove", () => {
   });
 });
 
+describe("extra gate inputs", () => {
+  it("blocks approval while cited sources are unverified", () => {
+    const r = canApprove({ ...clean, unverifiedSourceCount: 2 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reasons.join(" ")).toMatch(/unverified/);
+  });
+  it("blocks approval while 'your turn' prompts are open", () => {
+    expect(canApprove({ ...clean, openPlaceholderCount: 1 }).ok).toBe(false);
+  });
+  it("treats the new inputs as optional", () => {
+    expect(canApprove({ ...clean, unverifiedSourceCount: 0, openPlaceholderCount: 0 }).ok).toBe(true);
+  });
+  it("applies to publishing too", () => {
+    expect(canPublish({ ...clean, status: "approved", unverifiedSourceCount: 1 }).ok).toBe(false);
+  });
+});
+
 describe("canPublish", () => {
   const approved: ArticleGateInput = { ...clean, status: "approved" };
   it("allows an approved, clean article", () => {
