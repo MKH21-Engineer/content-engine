@@ -38,6 +38,11 @@ describe("extra gate inputs", () => {
   it("blocks approval while 'your turn' prompts are open", () => {
     expect(canApprove({ ...clean, openPlaceholderCount: 1 }).ok).toBe(false);
   });
+  it("blocks approval while AI fact-check concerns are unresolved", () => {
+    const r = canApprove({ ...clean, qaConcernCount: 1 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reasons.join(" ")).toMatch(/fact-check/);
+  });
   it("treats the new inputs as optional", () => {
     expect(canApprove({ ...clean, unverifiedSourceCount: 0, openPlaceholderCount: 0 }).ok).toBe(true);
   });

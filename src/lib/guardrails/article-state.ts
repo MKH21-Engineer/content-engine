@@ -15,6 +15,8 @@ export interface ArticleGateInput {
   unverifiedSourceCount?: number;
   /** "Your turn" prompts still waiting for the author's own experience. */
   openPlaceholderCount?: number;
+  /** Blocks the AI fact-check flagged as overstated or unsupported that the editor hasn't resolved or dismissed. */
+  qaConcernCount?: number;
 }
 
 export type GateResult = { ok: true } | { ok: false; reasons: string[] };
@@ -37,6 +39,7 @@ function blockers(a: ArticleGateInput): string[] {
   if (a.factualUncertaintyFlag) reasons.push("Unresolved factual uncertainty flag.");
   if (a.unsourcedClaimCount > 0) reasons.push(`${a.unsourcedClaimCount} claim(s) have no linked source.`);
   if ((a.unverifiedSourceCount ?? 0) > 0) reasons.push(`${a.unverifiedSourceCount} cited source(s) are still unverified.`);
+  if ((a.qaConcernCount ?? 0) > 0) reasons.push(`${a.qaConcernCount} block(s) flagged by the AI fact-check are unresolved.`);
   if ((a.openPlaceholderCount ?? 0) > 0) reasons.push(`${a.openPlaceholderCount} "your turn" prompt(s) still need the author's own words.`);
   if (a.requiresSensitiveReview && !a.sensitiveReviewCompleted)
     reasons.push("Sensitive-claim review has not been completed.");

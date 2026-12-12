@@ -15,6 +15,20 @@ export class NoOutlineError extends Error {
 }
 export class ArticleLockedError extends Error {
   constructor() {
-    super("This article is approved, published or archived, so it can't be regenerated. Send it back for changes first.");
+    super("This article is approved, published or archived, so it can't be changed. Send it back for changes first.");
+  }
+}
+/** A human edit that isn't allowed (empty text, missing block, wrong state). The message is safe to show. */
+export class EditError extends Error {}
+/** The draft changed after the page was opened, so an edit by position could hit the wrong block. */
+export class StaleDraftError extends Error {
+  constructor() {
+    super("This draft changed since you opened the page. Reload and try again.");
+  }
+}
+/** The approval gate said no. `reasons` lists everything still in the way. */
+export class ApprovalBlockedError extends Error {
+  constructor(public reasons: string[]) {
+    super(`Can't approve yet: ${reasons.join(" ")}`);
   }
 }

@@ -1,18 +1,18 @@
 "use client";
 
 import { useActionState } from "react";
-import { generateDraftAction, generateOutlineAction } from "./article-actions";
+import { generateDraftAction, generateOutlineAction, generateQaAction } from "./article-actions";
 
 export function GenerateForm({
   articleId, kind, label, pendingLabel, secondary,
 }: {
   articleId: string;
-  kind: "outline" | "draft";
+  kind: "outline" | "draft" | "qa";
   label: string;
   pendingLabel: string;
   secondary?: boolean;
 }) {
-  const [state, action, pending] = useActionState(kind === "outline" ? generateOutlineAction : generateDraftAction, null);
+  const [state, action, pending] = useActionState(kind === "outline" ? generateOutlineAction : kind === "qa" ? generateQaAction : generateDraftAction, null);
   return (
     <form action={action} className="row actions">
       <input type="hidden" name="articleId" value={articleId} />

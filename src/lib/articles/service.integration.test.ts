@@ -70,6 +70,8 @@ run("article service (integration)", () => {
 
   afterAll(async () => {
     const { db, pool } = dbMod;
+    await db.delete(schema.articles).where(eq(schema.articles.topicId, topicId)); // articles and sources outlive their topic,
+    await db.delete(schema.sources).where(eq(schema.sources.topicId, topicId)); // so clean them up explicitly
     await db.delete(schema.topics).where(eq(schema.topics.id, topicId));
     await db.delete(schema.topics).where(eq(schema.topics.id, emptyTopicId));
     await pool.end();
@@ -135,7 +137,8 @@ run("article service (integration)", () => {
     await svc.generateOutline(article.id, { generator: fakeGenerator() });
     await svc.generateDraft(article.id, { generator: fakeGenerator() });
     const { db } = dbMod;
-    const [src] = await db.select().from(schema.sources).where(eq(schema.sources.url, "https://example.com/a"));
+    const { and } = await import("drizzle-orm");
+    const [src] = await db.select().from(schema.sources).where(and(eq(schema.sources.topicId, topicId), eq(schema.sources.url, "https://example.com/a")));
     await db.update(schema.sources).set({ verificationStatus: "disputed" }).where(eq(schema.sources.id, src.id));
     const view = await svc.getArticleView(article.id);
     expect(view.analysis.flaggedBlocks).toBeGreaterThanOrEqual(3);
@@ -145,7 +148,7 @@ run("article service (integration)", () => {
   it("locks generation once an article is approved", async () => {
     const article = await svc.createArticle(topicId, "Locked");
     await dbMod.db.update(schema.articles).set({ status: "approved" }).where(eq(schema.articles.id, article.id));
-    await expect(svc.generateOutline(article.id, { generator: fakeGenerator() })).rejects.toThrow(/can't be regenerated/);
+    await expect(svc.generateOutline(article.id, { generator: fakeGenerator() })).rejects.toThrow(/can't be changed/);
   });
 
   it("saves a human-edited outline and drops unusable claim keys", async () => {

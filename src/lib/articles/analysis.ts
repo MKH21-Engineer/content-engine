@@ -35,11 +35,14 @@ export interface DraftAnalysis {
   unverifiedSources: TopicClaim[];
   /** "Your turn" prompts still waiting for the author's own experience. */
   openPlaceholders: number;
+  /** Fact blocks the AI fact-check marked overstated or unsupported that the editor hasn't resolved or dismissed. */
+  qaConcerns: number;
   wordCount: number;
 }
 
 function analyzeBlock(block: DraftBlockData, byKey: Map<string, TopicClaim>): BlockAnalysis {
-  if (block.kind === "experience") return { issues: [], claims: [], unsupportedNumbers: [] };
+  // Open prompts and the author's own words aren't claims about sources, so the source checks don't apply.
+  if (block.kind === "experience" || block.kind === "own") return { issues: [], claims: [], unsupportedNumbers: [] };
 
   const claims = block.cites.map((k) => byKey.get(k)).filter((c): c is TopicClaim => !!c);
   const issues: BlockIssue[] = [];
@@ -60,6 +63,7 @@ export function analyzeDraft(sections: DraftSectionData[], byKey: Map<string, To
   const unverified = new Map<string, TopicClaim>();
   let flaggedBlocks = 0;
   let openPlaceholders = 0;
+  let qaConcerns = 0;
   let words = 0;
   sections.forEach((s, si) =>
     s.blocks.forEach((b, bi) => {
@@ -67,10 +71,11 @@ export function analyzeDraft(sections: DraftSectionData[], byKey: Map<string, To
       if (a.issues.length > 0) flaggedBlocks++;
       if (b.kind === "experience") openPlaceholders++;
       else words += b.text.split(/\s+/).filter(Boolean).length;
+      if (b.kind === "fact" && b.qa && b.qa.verdict !== "supported" && !b.qa.dismissed) qaConcerns++;
       for (const c of a.claims) if (c.verification !== "verified" && !unverified.has(c.sourceId)) unverified.set(c.sourceId, c);
     }),
   );
-  return { sections: analyzed, flaggedBlocks, unverifiedSources: [...unverified.values()], openPlaceholders, wordCount: words };
+  return { sections: analyzed, flaggedBlocks, unverifiedSources: [...unverified.values()], openPlaceholders, qaConcerns, wordCount: words };
 }
 
 /** Distinct claims cited anywhere in the draft (for the article_sources trail). */

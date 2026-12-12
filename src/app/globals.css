@@ -76,3 +76,21 @@ summary { cursor: pointer; font-weight: 550; margin-bottom: .5rem; }
 pre.md { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .9rem; font-size: .88rem; overflow-x: auto; }
 textarea { resize: vertical; }
 input:disabled, textarea:disabled { background: #f0f2f5; color: var(--muted); }
+.block-own { border-left-color: var(--ok); background: #f6fbf8; }
+.kind-own { color: var(--ok); border-color: #a9d3bc; background: #eaf6ef; }
+.row-actions { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .4rem; }
+.row-actions form { margin: 0; }
+.banner { border-radius: var(--radius); padding: .6rem .9rem; margin: .75rem 0; font-weight: 550; }
+.banner.error { background: #fdf0ef; color: var(--danger); border: 1px solid #e5b4b0; }
+.banner.ok { background: #eaf6ef; color: var(--ok); border: 1px solid #a9d3bc; }
+.checklist { list-style: none; padding: 0; margin: 0; }
+.checklist li { padding: .25rem 0 .25rem 1.6rem; position: relative; }
+.checklist li::before { position: absolute; left: 0; font-weight: 700; }
+.checklist li.done::before { content: "\2713"; color: var(--ok); }
+.checklist li.todo::before { content: "\2022"; color: var(--danger); }
+.cite-picker { border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .75rem; max-height: 16rem; overflow-y: auto; display: flex; flex-direction: column; gap: .4rem; }
+.cite-picker legend { font-size: .85rem; font-weight: 600; padding: 0 .3rem; }
+.qa { margin-top: .4rem; }
+.qa form { margin: 0; }
+.history { list-style: none; padding: 0; margin: .5rem 0 0; }
+.history li { padding: .2rem 0; }

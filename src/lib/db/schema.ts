@@ -16,11 +16,22 @@ export interface OutlineData {
   sections: OutlineSection[];
 }
 
-/** One paragraph-level unit of a draft. Facts must cite claim keys; voice is framing; experience is a prompt for the human. */
+/** An AI fact-check verdict on one fact block. `dismissed` means the editor checked it and accepts the block as it is. */
+export interface BlockQa {
+  verdict: "supported" | "overstated" | "unsupported";
+  note: string;
+  dismissed?: boolean;
+}
+
+/**
+ * One paragraph-level unit of a draft. Facts must cite claim keys; voice is AI framing;
+ * experience is an open prompt for the author; own is the author's own words (first-hand experience or opinion).
+ */
 export interface DraftBlockData {
-  kind: "fact" | "voice" | "experience";
+  kind: "fact" | "voice" | "experience" | "own";
   text: string;
   cites: string[];
+  qa?: BlockQa;
 }
 export interface DraftSectionData {
   heading: string;

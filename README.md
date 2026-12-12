@@ -37,6 +37,16 @@ After pulling M1, run `npm run db:migrate` (adds `sources.fetched_at` and a uniq
 
 After pulling M2, run `npm run db:migrate` (adds `articles.outline` and `articles.blocks`).
 
+## M3: review and approval
+- On the article page you can edit every block: change its text, type (fact, framing, your own words) and the claims it cites; move, delete or add blocks; rename sections. Answering a "your turn" prompt turns it into **your own words**, which aren't checked against sources.
+- Every edit re-runs the checks, is saved as a revision in the history, and clears that block's AI note. Any content edit also resets the "sensitive claims reviewed" confirmation.
+- **Run AI fact-check** asks the AI whether each cited fact says more than its sources do (overstated or unsupported). The notes are advisory, but while one is unresolved the article can't be approved: edit the block, or dismiss the note once you've checked it yourself.
+- Status flow: draft (or changes requested) → **Submit for review** → in review → **Approve**. Approved articles are locked until you withdraw approval.
+- **Approval gate** (`evaluateGate`): no blocks with uncited facts or unsupported numbers, no unresolved AI notes, every cited source marked Verified, no open "your turn" prompts, and sensitive-claims review done when the article is marked sensitive.
+- Pages carry a version token, so an edit from a stale tab is refused instead of hitting the wrong block.
+- API: `POST /api/articles/:id/qa`, `/submit`, `/approve` (409 with reasons when blocked), `/request-changes`.
+- No migration for M3. Publishing comes next (M4).
+
 ## Layout
 - `src/lib/db/` schema, client, migrate
 - `src/lib/guardrails/` pure approve/publish gating logic and tests

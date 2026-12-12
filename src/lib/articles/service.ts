@@ -21,7 +21,7 @@ export interface GenerateDeps {
   generator?: JsonGenerator;
 }
 
-const EDITABLE_STATUSES = new Set(["draft", "in_review", "changes_requested"]);
+export const EDITABLE_STATUSES = new Set(["draft", "in_review", "changes_requested"]);
 
 export async function loadTopicClaims(topicId: string): Promise<TopicClaim[]> {
   const rows = await db.select().from(sources).where(eq(sources.topicId, topicId));
@@ -97,7 +97,8 @@ export async function saveOutline(articleId: string, input: unknown) {
 
 /**
  * Stores a draft: blocks, rendered markdown, the claim-to-source trail, a revision, and the guardrail flag, in one transaction.
- * The factual-uncertainty flag is on whenever any block has an issue.
+ * The stored factual-uncertainty flag is a summary: on whenever any block has an issue or an unresolved AI fact-check concern.
+ * Changing content resets the "sensitive claims reviewed" confirmation; a fact-check run (content unchanged) doesn't.
  */
 export async function persistDraft(
   article: Article,
@@ -105,24 +106,30 @@ export async function persistDraft(
   sections: DraftSectionData[],
   editor: string,
   all: TopicClaim[],
+  opts: { summary?: string; contentChanged?: boolean } = {},
 ): Promise<DraftAnalysis> {
   const byKey = new Map(all.map((c) => [c.key, c]));
   const analysis = analyzeDraft(sections, byKey);
   const body = renderMarkdown(sections, byKey);
   const trail = citedClaims(sections, byKey).map((c) => ({ articleId: article.id, sourceId: c.sourceId, claimText: c.claim }));
+  const summary =
+    opts.summary ??
+    `Generated draft: ${sections.length} sections, ${analysis.wordCount} words, ${analysis.flaggedBlocks} flagged block${analysis.flaggedBlocks === 1 ? "" : "s"}.`;
 
   await db.transaction(async (tx) => {
     await tx.delete(articleSources).where(eq(articleSources.articleId, article.id));
     if (trail.length > 0) await tx.insert(articleSources).values(trail);
-    await tx.insert(articleRevisions).values({
-      articleId: article.id,
-      bodySnapshot: body,
-      editor,
-      diffSummary: `Generated draft: ${sections.length} sections, ${analysis.wordCount} words, ${analysis.flaggedBlocks} flagged block${analysis.flaggedBlocks === 1 ? "" : "s"}.`,
-    });
+    await tx.insert(articleRevisions).values({ articleId: article.id, bodySnapshot: body, editor, diffSummary: summary });
     await tx
       .update(articles)
-      .set({ blocks: sections, body, title, factualUncertaintyFlag: analysis.flaggedBlocks > 0, updatedAt: new Date() })
+      .set({
+        blocks: sections,
+        body,
+        title,
+        factualUncertaintyFlag: analysis.flaggedBlocks > 0 || analysis.qaConcerns > 0,
+        ...(opts.contentChanged === false ? {} : { sensitiveReviewCompletedAt: null }),
+        updatedAt: new Date(),
+      })
       .where(eq(articles.id, article.id));
   });
   return analysis;
@@ -158,5 +165,11 @@ export async function getArticleView(id: string) {
   const byKey = new Map(all.map((c) => [c.key, c]));
   const analysis = analyzeDraft(article.blocks, byKey);
   const [topic] = article.topicId ? await db.select().from(topics).where(eq(topics.id, article.topicId)).limit(1) : [];
-  return { article, topic: topic ?? null, claims: all, byKey, analysis };
+  const history = await db
+    .select()
+    .from(articleRevisions)
+    .where(eq(articleRevisions.articleId, id))
+    .orderBy(desc(articleRevisions.createdAt))
+    .limit(12);
+  return { article, topic: topic ?? null, claims: all, byKey, analysis, history, version: article.updatedAt.toISOString() };
 }

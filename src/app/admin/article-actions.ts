@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { generateDraft, generateOutline, createArticle, saveOutline } from "@/lib/articles/service";
+import { runFactCheck } from "@/lib/articles/review";
 import { describeIntakeError } from "@/lib/intake/errors";
 import { idSchema } from "@/lib/validation";
 import type { FormState } from "./actions";
@@ -45,6 +46,18 @@ export async function generateDraftAction(_prev: FormState, fd: FormData): Promi
     return { ok: true, message: "Draft ready.", notes };
   } catch (err) {
     return failure(err, "writing the draft");
+  }
+}
+
+export async function generateQaAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const id = idSchema.safeParse(text(fd, "articleId"));
+  if (!id.success) return { ok: false, message: "That article doesn't exist." };
+  try {
+    const { notes, concerns } = await runFactCheck(id.data);
+    revalidatePath(`/admin/articles/${id.data}`);
+    return { ok: concerns === 0, message: concerns === 0 ? "Fact-check done." : "Fact-check done: some blocks need a look.", notes };
+  } catch (err) {
+    return failure(err, "running the fact-check");
   }
 }
 
