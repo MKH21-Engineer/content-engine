@@ -37,7 +37,7 @@ export function canTransition(from: ArticleStatus, to: ArticleStatus): boolean {
 function blockers(a: ArticleGateInput): string[] {
   const reasons: string[] = [];
   if (a.factualUncertaintyFlag) reasons.push("Unresolved factual uncertainty flag.");
-  if (a.unsourcedClaimCount > 0) reasons.push(`${a.unsourcedClaimCount} claim(s) have no linked source.`);
+  if (a.unsourcedClaimCount > 0) reasons.push(`${a.unsourcedClaimCount} block(s) aren't backed by a usable source (uncited, a removed or disputed source, or numbers the source doesn't contain).`);
   if ((a.unverifiedSourceCount ?? 0) > 0) reasons.push(`${a.unverifiedSourceCount} cited source(s) are still unverified.`);
   if ((a.qaConcernCount ?? 0) > 0) reasons.push(`${a.qaConcernCount} block(s) flagged by the AI fact-check are unresolved.`);
   if ((a.openPlaceholderCount ?? 0) > 0) reasons.push(`${a.openPlaceholderCount} "your turn" prompt(s) still need the author's own words.`);

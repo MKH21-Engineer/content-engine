@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/client";
 import { articleRevisions, articles, sources, type DraftSectionData } from "../db/schema";
 import { getJsonGenerator } from "../ai/json-generator";
-import { canApprove, canTransition, type ArticleStatus, type GateResult } from "../guardrails/article-state";
+import { canApprove, canTransition, type ArticleGateInput, type ArticleStatus, type GateResult } from "../guardrails/article-state";
 import { analyzeDraft, type DraftAnalysis } from "./analysis";
 import { addBlock, deleteBlock, dismissQa, moveBlock, renameSection, updateBlock, type EditableKind } from "./editing";
 import { ApprovalBlockedError, ArticleLockedError, EditError, StaleDraftError } from "./errors";
@@ -12,12 +12,12 @@ import { EDITABLE_STATUSES, getArticle, loadTopicClaims, persistDraft, type Gene
 type Article = typeof articles.$inferSelect;
 
 /**
- * The approval gate, fed with the real numbers from the draft. The factual-uncertainty flag is passed as false
+ * The guardrail inputs for an article, from the real state of its draft. The factual-uncertainty flag is passed as false
  * because its causes are reported individually (uncited blocks, AI concerns), so each reason appears once.
+ * Used by both the approval gate and the publish gate.
  */
-export function evaluateGate(article: Article, analysis: DraftAnalysis): GateResult {
-  if (article.blocks.length === 0) return { ok: false, reasons: ["There is no draft yet."] };
-  return canApprove({
+export function gateInput(article: Article, analysis: DraftAnalysis): ArticleGateInput {
+  return {
     status: article.status,
     factualUncertaintyFlag: false,
     requiresSensitiveReview: article.requiresSensitiveReview,
@@ -26,7 +26,12 @@ export function evaluateGate(article: Article, analysis: DraftAnalysis): GateRes
     unverifiedSourceCount: analysis.unverifiedSources.length,
     openPlaceholderCount: analysis.openPlaceholders,
     qaConcernCount: analysis.qaConcerns,
-  });
+  };
+}
+
+export function evaluateGate(article: Article, analysis: DraftAnalysis): GateResult {
+  if (article.blocks.length === 0) return { ok: false, reasons: ["There is no draft yet."] };
+  return canApprove(gateInput(article, analysis));
 }
 
 async function editable(articleId: string): Promise<Article> {
@@ -92,7 +97,7 @@ export async function runFactCheck(articleId: string, deps: GenerateDeps = {}) {
 }
 
 /** Moves the article to a new status and logs it in the revision history. */
-async function transition(article: Article, to: ArticleStatus, summary: string) {
+export async function transition(article: Article, to: ArticleStatus, summary: string) {
   if (!canTransition(article.status, to)) throw new EditError(`An article that is ${article.status.replace("_", " ")} can't move to ${to.replace("_", " ")}.`);
   await db.transaction(async (tx) => {
     await tx.insert(articleRevisions).values({ articleId: article.id, bodySnapshot: article.body, editor: "human", diffSummary: summary });

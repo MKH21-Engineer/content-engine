@@ -1,0 +1,1 @@
+ALTER TYPE "public"."publishing_job_status" ADD VALUE 'cancelled';

@@ -7,9 +7,13 @@ import { evaluateGate } from "@/lib/articles/review";
 import { EDITABLE_STATUSES, getArticleView } from "@/lib/articles/service";
 import type { DraftBlockData } from "@/lib/db/schema";
 import { VERIFICATION_LABELS } from "@/lib/labels";
+import { DEFAULT_AI_DISCLOSURE, evaluatePublishGate, listJobs } from "@/lib/publishing/service";
+import { formatUtc, siteUrl } from "@/lib/site";
 import { idSchema } from "@/lib/validation";
 import { saveOutlineAction } from "../../article-actions";
 import { GenerateForm } from "../../GenerateForm";
+import { JobList } from "../../JobList";
+import { publishAction } from "../../publish-actions";
 import {
   addBlockAction, approveAction, deleteBlockAction, dismissNoteAction, moveBlockAction, renameSectionAction,
   requestChangesAction, saveBlockAction, setSensitiveAction, setSourceVerificationAction, submitReviewAction,
@@ -169,6 +173,9 @@ export default async function ArticlePage({ params, searchParams }: Props) {
   const usableCount = claims.filter(isUsableClaim).length;
   const claimText = (key: string) => claims.find((c) => c.key === key)?.claim;
   const gate = evaluateGate(article, analysis);
+  const jobs = await listJobs({ articleId: article.id, limit: 8 });
+  const publishGate = article.status === "approved" ? await evaluatePublishGate(article) : null;
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const blockers = gate.ok ? [] : gate.reasons.filter((r) => !r.startsWith("Cannot approve from status"));
   const needsFactCheck = analysis.flaggedBlocks > 0 || analysis.qaConcerns > 0;
 
@@ -332,6 +339,53 @@ export default async function ArticlePage({ params, searchParams }: Props) {
             </div>
             {article.status === "in_review" && !gate.ok && <p className="muted small">Approve unlocks when everything above is done.</p>}
           </section>
+
+          {(article.status === "approved" || article.status === "published" || jobs.length > 0) && (
+            <section id="publish" className="panel stack">
+              <h3 style={{ margin: 0 }}>Publish</h3>
+              {article.status === "published" && (
+                <>
+                  <p className="msg ok">
+                    Live on the site: <Link href={`/blog/${article.slug}`} target="_blank">{siteUrl()}/blog/{article.slug}</Link>
+                    {article.publishedAt ? `, since ${formatUtc(article.publishedAt)}` : ""}.
+                  </p>
+                  <form action={requestChangesAction}><Where id={article.id} v={version} /><button type="submit" className="secondary">Unpublish and send back for changes</button></form>
+                </>
+              )}
+              {article.status === "approved" && publishGate && !publishGate.ok && (
+                <div>
+                  <strong>It can't be published right now:</strong>
+                  <ul className="small">{publishGate.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+                  <p className="muted small">Something changed since approval. Send it back for changes, fix it, and approve again.</p>
+                </div>
+              )}
+              {article.status === "approved" && publishGate?.ok && (
+                <form action={publishAction} className="stack">
+                  <Where id={article.id} v={version} />
+                  <label>Author name (shown under the title)<input name="author" defaultValue={article.author ?? process.env.SITE_AUTHOR ?? ""} maxLength={120} /></label>
+                  <label>
+                    Note about AI involvement (shown under the title)
+                    <textarea name="aiDisclosure" rows={2} maxLength={500} defaultValue={article.aiDisclosure ?? DEFAULT_AI_DISCLOSURE} />
+                  </label>
+                  <p className="muted small">Leave it empty and readers won’t be told AI helped. Edit it so it’s true for this article.</p>
+                  <label>Search description (optional, up to 300 characters)<input name="seoDescription" defaultValue={article.seoDescription ?? ""} maxLength={300} placeholder="Defaults to the first paragraph" /></label>
+                  <label>Schedule for (optional)<input name="scheduledAt" type="datetime-local" /></label>
+                  <p className="muted small">Times use this computer’s time zone ({timeZone}). Scheduled jobs run only while <code>npm run worker</code> is running.</p>
+                  <div className="row actions">
+                    <button type="submit" name="mode" value="now">Publish now</button>
+                    <button type="submit" name="mode" value="schedule" className="secondary">Schedule for the time above</button>
+                  </div>
+                </form>
+              )}
+              {article.status !== "approved" && article.status !== "published" && <p className="muted">Approve the article to publish it.</p>}
+              {jobs.length > 0 && (
+                <div className="stack">
+                  <strong>Publishing log</strong>
+                  <JobList rows={jobs} returnTo={`/admin/articles/${article.id}`} />
+                </div>
+              )}
+            </section>
+          )}
 
           <div className="panel summary">
             <p>

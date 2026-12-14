@@ -113,7 +113,7 @@ run("review workflow (integration)", () => {
     const blocked = await rev.approveArticle(a.id).catch((e) => e);
     expect(blocked).toBeInstanceOf(errs.ApprovalBlockedError);
     const reasons = (blocked as InstanceType<typeof errs.ApprovalBlockedError>).reasons.join(" | ");
-    expect(reasons).toMatch(/no linked source/); // the invented 9x
+    expect(reasons).toMatch(/aren't backed by a usable source/); // the invented 9x
     expect(reasons).toMatch(/unverified/);
     expect(reasons).toMatch(/your turn/);
     expect((await svc.getArticle(a.id)).status).toBe("in_review");

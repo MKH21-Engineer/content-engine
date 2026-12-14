@@ -1,10 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import * as review from "@/lib/articles/review";
-import { describeIntakeError } from "@/lib/intake/errors";
 import { idSchema, verificationSchema } from "@/lib/validation";
+import { runAction as run } from "./run-action";
 
 const text = (fd: FormData, key: string) => String(fd.get(key) ?? "");
 const int = (fd: FormData, key: string) => {
@@ -15,30 +13,6 @@ const kindOf = (fd: FormData) => {
   const k = text(fd, "kind");
   return k === "fact" || k === "voice" || k === "own" ? k : undefined;
 };
-
-/**
- * Runs one review action, then sends the editor back to the article page with either a notice (what went wrong,
- * in plain words) or a confirmation. Redirects happen outside the try block so they aren't swallowed.
- */
-async function run(
-  fd: FormData,
-  work: (articleId: string, version: string) => Promise<unknown>,
-  opts: { anchor?: string; done?: string } = {},
-): Promise<never> {
-  const id = idSchema.safeParse(text(fd, "articleId"));
-  if (!id.success) redirect("/admin/articles");
-  let query = "";
-  try {
-    await work(id.data, text(fd, "v"));
-    if (opts.done) query = `?done=${encodeURIComponent(opts.done)}`;
-  } catch (err) {
-    const known = describeIntakeError(err);
-    if (!known) console.error("[review]", err);
-    query = `?notice=${encodeURIComponent(known?.message ?? "Something went wrong. Try again.")}`;
-  }
-  revalidatePath(`/admin/articles/${id.data}`);
-  redirect(`/admin/articles/${id.data}${query}${opts.anchor ?? ""}`);
-}
 
 export async function saveBlockAction(fd: FormData): Promise<void> {
   const [si, bi] = [int(fd, "si"), int(fd, "bi")];

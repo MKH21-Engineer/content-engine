@@ -94,3 +94,7 @@ input:disabled, textarea:disabled { background: #f0f2f5; color: var(--muted); }
 .qa form { margin: 0; }
 .history { list-style: none; padding: 0; margin: .5rem 0 0; }
 .history li { padding: .2rem 0; }
+.jobs { list-style: none; padding: 0; margin: 0; }
+.jobs li { border-top: 1px solid var(--line); padding: .6rem 0; }
+.jobs p { margin: .15rem 0; }
+code { font-size: .9em; background: #eef0f4; padding: .05rem .3rem; border-radius: 4px; }

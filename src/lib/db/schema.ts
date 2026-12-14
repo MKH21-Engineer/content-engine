@@ -70,7 +70,7 @@ export const articleStatusEnum = pgEnum("article_status", [
 export const assetTypeEnum = pgEnum("asset_type", ["image", "video", "diagram", "code"]);
 export const assetOriginEnum = pgEnum("asset_origin", ["original", "licensed", "ai_generated"]);
 
-export const jobStatusEnum = pgEnum("publishing_job_status", ["pending", "success", "failed", "retrying"]);
+export const jobStatusEnum = pgEnum("publishing_job_status", ["pending", "success", "failed", "retrying", "cancelled"]);
 
 // ---------- Tables ----------
 export const topics = pgTable("topics", {

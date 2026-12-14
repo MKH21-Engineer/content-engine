@@ -47,6 +47,17 @@ After pulling M2, run `npm run db:migrate` (adds `articles.outline` and `article
 - API: `POST /api/articles/:id/qa`, `/submit`, `/approve` (409 with reasons when blocked), `/request-changes`.
 - No migration for M3. Publishing comes next (M4).
 
+## M4: publishing
+- **Publish** panel on an approved article: author, a note about AI involvement (pre-filled; edit it so it's true), a search description, and **Publish now** or **Schedule**. Published articles appear at `/blog` and `/blog/<slug>` (public, no login) with a sitemap and robots.txt. Set `SITE_NAME`, `SITE_TAGLINE`, `SITE_URL` in `.env`.
+- The guardrails run again when you publish and again when a scheduled job fires. If anything changed since approval (a source disputed, a block edited), the job fails with the reasons and nothing goes live. Retry it from the log after fixing it.
+- **Scheduled publishing needs the worker running** in a second terminal: `npm run worker`. Publishing now doesn't need it. Jobs that are overdue show a warning with this instruction.
+- The **Publishing** page and each article's panel show the log: every attempt, its status, attempts and the reason for a failure, with Cancel and Retry.
+- Temporary errors are retried automatically (10 s, then 20 s) before a job is marked failed.
+- Unpublish = send the article back for changes: its page disappears at once.
+- Public pages render plain text from the stored markdown, so nothing written in an article can inject markup. Links inside article text aren't supported yet.
+- API: `POST /api/articles/:id/publish` (`scheduledAt` optional; 409 lists what's in the way), `GET /api/publishing`, `POST /api/publishing/:jobId/cancel|retry`.
+- After pulling M4, run `npm run db:migrate` (adds the "cancelled" job status).
+
 ## Layout
 - `src/lib/db/` schema, client, migrate
 - `src/lib/guardrails/` pure approve/publish gating logic and tests
