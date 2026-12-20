@@ -1,0 +1,39 @@
+# Your own Umami analytics, free. It runs next to the app on your computer.
+#
+#   Start:  docker compose -f docker-compose.umami.yml up -d
+#   Open:   http://localhost:3001   (first login: admin / umami. Umami makes you change that password.)
+#   Stop:   docker compose -f docker-compose.umami.yml down      (your data is kept)
+#
+# Needs UMAMI_APP_SECRET in .env: any long random text, for example 64 random characters.
+name: content-engine-umami
+
+services:
+  umami-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: umami # only reachable from the Umami container, never from outside
+    volumes:
+      - umami-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  umami:
+    image: docker.umami.is/umami-software/umami:latest
+    ports:
+      - "127.0.0.1:3001:3000" # 3001 on this computer only, so it doesn't clash with the admin site on 3000
+    environment:
+      DATABASE_URL: postgresql://umami:umami@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:?Add UMAMI_APP_SECRET=some-long-random-text to .env}
+    depends_on:
+      umami-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  umami-db:

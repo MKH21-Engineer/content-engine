@@ -58,6 +58,18 @@ After pulling M2, run `npm run db:migrate` (adds `articles.outline` and `article
 - API: `POST /api/articles/:id/publish` (`scheduledAt` optional; 409 lists what's in the way), `GET /api/publishing`, `POST /api/publishing/:jobId/cancel|retry`.
 - After pulling M4, run `npm run db:migrate` (adds the "cancelled" job status).
 
+## M5: analytics (Umami)
+- Public `/blog` pages load the Umami tracker (cookieless, honours Do Not Track) when `UMAMI_WEBSITE_ID` is set. The admin never loads it, and a short note appears in the blog footer.
+- **Analytics** page: views, visitors, average visit and single-page visits per published article (last 7 and 30 days), a rollup by content pillar, and open topics listed with the best-performing pillars first. The topic list is a hint for you to weigh, never an automatic choice.
+- Honest numbers: only articles published 7+ days ago are compared by pillar, and the page warns when there is too little data to read anything into it. "Avg. visit" runs low because Umami can't time a visit that views one page only.
+- **Sync now** pulls the numbers on demand (no worker needed). With `npm run worker` running, they also refresh daily at 03:17 UTC. Re-syncing the same day updates that day's row; each day adds a new snapshot, so history builds up.
+- **Free route: your own Umami.** Umami Cloud only lets other apps read stats on its Pro plan, so `docker-compose.umami.yml` runs Umami (and its own Postgres) on your computer at `http://localhost:3001`. Set `UMAMI_APP_SECRET` in `.env`, run `docker compose -f docker-compose.umami.yml up -d`, sign in (`admin` / `umami`, then choose a new password), add your website, and set `UMAMI_API_URL=http://localhost:3001/api`, `UMAMI_USERNAME`, `UMAMI_PASSWORD` and `UMAMI_WEBSITE_ID`. The tracker script then loads from your Umami automatically. For a public blog, your Umami has to be reachable by readers' browsers too.
+- **Umami Cloud Pro** works as well: set `UMAMI_API_KEY` (server-only) instead of the login. Cloud allows 50 API calls per 15 seconds; the sync paces itself under that.
+- Other settings: `UMAMI_WEBSITE_ID` (also used by the tracker), optional `UMAMI_DOMAINS`, `UMAMI_SCRIPT_URL`.
+- The sync stops with a clear message if the key is rejected, the website id is wrong, or Umami ignores the page filter (so wrong numbers are never saved).
+- API: `GET /api/analytics`, `POST /api/analytics/sync`.
+- After pulling M5, run `npm run db:migrate` (extends the analytics table).
+
 ## Layout
 - `src/lib/db/` schema, client, migrate
 - `src/lib/guardrails/` pure approve/publish gating logic and tests
